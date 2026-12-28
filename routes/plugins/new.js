@@ -24,9 +24,9 @@ const JWT_ERROR = {
 
 module.exports = (database) => {
     router.post('/', [
-        body('name').isLength({ min: 3, max: 255 }),
-        body('description'),
-        body('bearer'),
+        body('name').isString().isLength({ min: 3, max: 255 }),
+        body('description').isString().isLength({ max: 65535 }),
+        body('bearer').isString(),
     ], async (req, res) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {

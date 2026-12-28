@@ -27,8 +27,8 @@ module.exports = (database) => {
 
 
             return res.status(200).json({
-                plugin: result[0],
-                versions: result[1]
+                plugin: (result[0] && result[0][0]) || null,
+                versions: result[1] || []
             });
         });
 

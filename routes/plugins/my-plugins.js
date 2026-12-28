@@ -1,5 +1,5 @@
 const router = require('express').Router({ mergeParams: true });
-const { validationResult, header } = require('express-validator');
+const { validationResult } = require('express-validator');
 const fs = require('fs');
 var path = require('path');
 const jwt = require('jsonwebtoken');
@@ -22,18 +22,25 @@ const JWT_ERROR = {
 };
 
 module.exports = (database) => {
-    router.get('/', [
-        header('bearer'),
-    ], async (req, res) => {
+    router.get('/', async (req, res) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
         }
 
+        const authMatch = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
+        if (!authMatch) {
+            return res.status(401).json(JWT_ERROR);
+        }
+
         let useruuid
         try {
-            useruuid = jwt.verify(req.headers.authorization.split(' ')[1], privateKey)
+            useruuid = jwt.verify(authMatch[1], privateKey)
         } catch (error) {
+            return res.status(401).json(JWT_ERROR);
+        }
+
+        if (!useruuid || typeof useruuid.uuid !== 'string') {
             return res.status(401).json(JWT_ERROR);
         }
 

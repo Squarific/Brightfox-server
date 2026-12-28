@@ -16,6 +16,7 @@ const SELECT_QUERY_LATEST_VERSION = `
     LIMIT 1
     ; `;
 const INSERT_QUERY = "INSERT INTO `versions` (pluginuuid, major, minor, patch, releasenotes) VALUES (UUID_TO_BIN(?), ?, ?, ?, ?)";
+const DELETE_VERSION_QUERY = "DELETE FROM `versions` WHERE pluginuuid = UUID_TO_BIN(?) AND major = ? AND minor = ? AND patch = ?";
 
 const GENERIC_DB_ERROR = {
     errors: [{
@@ -44,10 +45,10 @@ const PLUGIN_NOT_FOUND_ERROR = {
 module.exports = (database) => {
     router.post('/:pluginuuid', [
         param('pluginuuid').isLength({ min: 36, max: 36 }),
-        body('releasenotes'),
-        body('source'),
-        body('bearer'),
-        body('changetype')
+        body('releasenotes').isString(),
+        body('source').isString(),
+        body('bearer').isString(),
+        body('changetype').isIn(['major', 'minor', 'patch'])
     ], async (req, res) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
@@ -73,7 +74,15 @@ module.exports = (database) => {
             
             const dbVersion = result[1] && result[1][0];
             const VERSION_ZERO = { major: 0, minor: 0, patch: 0 };
-            newVersion = calculateNextVersion(dbVersion || VERSION_ZERO, req.body.changetype);
+            const newVersion = calculateNextVersion(dbVersion || VERSION_ZERO, req.body.changetype);
+
+            if (newVersion.major > 255 || newVersion.minor > 255 || newVersion.patch > 255) {
+                return res.status(400).json({
+                    errors: [{
+                        msg: "Version components cannot exceed 255"
+                    }]
+                });
+            }
 
             addNewVerwion(newVersion)
         })
@@ -88,7 +97,13 @@ module.exports = (database) => {
                 fs.writeFile(path.join(__dirname, 'pluginsources', req.params.pluginuuid + 'v' + newVersion.major + '.' + newVersion.minor + '.' + newVersion.patch + '.js'), req.body.source, err => {
                     if (err) {
                         console.log("New plugin file error", err, req.params.pluginuuid);
-                        return res.status(504).json(GENERIC_FILE_ERROR);
+                        database.query(DELETE_VERSION_QUERY, [req.params.pluginuuid, newVersion.major, newVersion.minor, newVersion.patch], function (deleteErr) {
+                            if (deleteErr) {
+                                console.log("New plugin rollback error", deleteErr, req.params.pluginuuid);
+                            }
+                            return res.status(504).json(GENERIC_FILE_ERROR);
+                        });
+                        return;
                     }
 
                     return res.status(200).json({
