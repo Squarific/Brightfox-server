@@ -33,6 +33,9 @@ brightfoxServer({
 
 ### /plugins/update
 
+`PUT /plugins/update/:uuid` updates an owned plugin's `name` and `description`.
+Authenticate with the JWT in the `bearer` body field. The route `:uuid` and JWT
+identify the plugin; no `uuid` or `useruuid` body fields are required.
 
 ### /versions/list
 
@@ -41,3 +44,6 @@ brightfoxServer({
 ### /versions/retrieve
 
 ### /versions/update
+
+Versions are immutable. Requests to `/versions/update` return `405 Method Not
+Allowed`; create a new version with `/versions/new` instead.

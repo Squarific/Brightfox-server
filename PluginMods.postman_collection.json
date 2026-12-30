@@ -15,7 +15,7 @@
 						"header": [],
 						"body": {
 							"mode": "raw",
-							"raw": "{\r\n    \"uuid\": \"{{uuid}}\",\r\n    \"useruuid\": \"{{useruuid}}\",\r\n    \"name\":\"{{$randomProductName}}\",\r\n    \"description\": \"{{$randomProductName}}\"\r\n}",
+							"raw": "{\r\n    \"bearer\": \"{{bearer}}\",\r\n    \"name\":\"{{$randomProductName}}\",\r\n    \"description\": \"{{$randomProductName}}\"\r\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -174,7 +174,7 @@
 						"header": [],
 						"body": {
 							"mode": "raw",
-							"raw": "{\r\n    \"useruuid\": {{useruuid}},\r\n    \"name\":\"{{$randomProductName}}\",\r\n    \"description\": \"{{$randomProductName}}\"\r\n}",
+							"raw": "{}",
 							"options": {
 								"raw": {
 									"language": "json"
