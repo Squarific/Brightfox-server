@@ -35,8 +35,7 @@ const RAW_RUNTIME_STATE =
           ["jest", "virtual:e0677407a9af5e6fc305d752196bc7be0ccb4e9a830828999268322620ee447b8e864efcf05c6f07757a6364cf2f77a2c1af782fdf720416ac370b0723e33832#npm:30.5.2"],\
           ["jsonwebtoken", "npm:9.0.3"],\
           ["mysql", "npm:2.18.1"],\
-          ["nodemon", "npm:3.1.14"],\
-          ["uuid", "npm:11.1.1"]\
+          ["nodemon", "npm:3.1.14"]\
         ],\
         "linkType": "SOFT"\
       }]\
@@ -2052,8 +2051,7 @@ const RAW_RUNTIME_STATE =
           ["jest", "virtual:e0677407a9af5e6fc305d752196bc7be0ccb4e9a830828999268322620ee447b8e864efcf05c6f07757a6364cf2f77a2c1af782fdf720416ac370b0723e33832#npm:30.5.2"],\
           ["jsonwebtoken", "npm:9.0.3"],\
           ["mysql", "npm:2.18.1"],\
-          ["nodemon", "npm:3.1.14"],\
-          ["uuid", "npm:11.1.1"]\
+          ["nodemon", "npm:3.1.14"]\
         ],\
         "linkType": "SOFT"\
       }]\
@@ -5068,15 +5066,6 @@ const RAW_RUNTIME_STATE =
         "packageLocation": "./.yarn/cache/util-deprecate-npm-1.0.2-e3fe1a219c-41a5bdd214.zip/node_modules/util-deprecate/",\
         "packageDependencies": [\
           ["util-deprecate", "npm:1.0.2"]\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
-    ["uuid", [\
-      ["npm:11.1.1", {\
-        "packageLocation": "./.yarn/cache/uuid-npm-11.1.1-311687c807-9e3af58eba.zip/node_modules/uuid/",\
-        "packageDependencies": [\
-          ["uuid", "npm:11.1.1"]\
         ],\
         "linkType": "HARD"\
       }]\
