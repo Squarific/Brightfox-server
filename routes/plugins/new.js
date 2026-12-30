@@ -4,9 +4,12 @@ const { randomUUID } = require('crypto');
 const fs = require('fs');
 var path = require('path');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 
 const privateKeyPath = path.join(__dirname, '..', '..', 'jwtsignkey.key');
-const privateKey = fs.readFileSync(privateKeyPath);
+// jsonwebtoken 9 parses PEM-looking buffers as asymmetric keys even for HS256.
+// Keep treating the configured key material as an HMAC secret.
+const privateKey = crypto.createSecretKey(fs.readFileSync(privateKeyPath));
 
 const INSERT_QUERY_PLUGIN = "INSERT INTO `plugins` (uuid, useruuid, name, description) VALUES (UUID_TO_BIN(?), UUID_TO_BIN(?), ?, ?)";
 const INSERT_QUERY_VERSION = "INSERT INTO `versions` (pluginuuid, major, minor, patch, releasenotes, source) VALUES (UUID_TO_BIN(?), ?, ?, ?, ?, ?)";

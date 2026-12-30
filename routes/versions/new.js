@@ -3,9 +3,12 @@ const { body, param, validationResult } = require('express-validator');
 const fs = require('fs');
 var path = require('path');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 
 const privateKeyPath = path.join(__dirname, '..', '..', 'jwtsignkey.key');
-const privateKey = fs.readFileSync(privateKeyPath);
+// jsonwebtoken 9 parses PEM-looking buffers as asymmetric keys even for HS256.
+// Keep treating the configured key material as an HMAC secret.
+const privateKey = crypto.createSecretKey(fs.readFileSync(privateKeyPath));
 
 const SELECT_PLUGINUUID = `SELECT BIN_TO_UUID(useruuid) as useruuid FROM plugins WHERE uuid = UUID_TO_BIN(?); `;
 
