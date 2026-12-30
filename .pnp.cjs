@@ -36,7 +36,7 @@ const RAW_RUNTIME_STATE =
           ["jsonwebtoken", "npm:9.0.3"],\
           ["mysql", "npm:2.18.1"],\
           ["nodemon", "npm:3.1.14"],\
-          ["uuid", "npm:11.1.1"]\
+          ["uuid", "npm:14.0.3"]\
         ],\
         "linkType": "SOFT"\
       }]\
@@ -2053,7 +2053,7 @@ const RAW_RUNTIME_STATE =
           ["jsonwebtoken", "npm:9.0.3"],\
           ["mysql", "npm:2.18.1"],\
           ["nodemon", "npm:3.1.14"],\
-          ["uuid", "npm:11.1.1"]\
+          ["uuid", "npm:14.0.3"]\
         ],\
         "linkType": "SOFT"\
       }]\
@@ -5073,10 +5073,10 @@ const RAW_RUNTIME_STATE =
       }]\
     ]],\
     ["uuid", [\
-      ["npm:11.1.1", {\
-        "packageLocation": "./.yarn/cache/uuid-npm-11.1.1-311687c807-9e3af58eba.zip/node_modules/uuid/",\
+      ["npm:14.0.3", {\
+        "packageLocation": "./.yarn/cache/uuid-npm-14.0.3-043dd8f319-e56e610ae3.zip/node_modules/uuid/",\
         "packageDependencies": [\
-          ["uuid", "npm:11.1.1"]\
+          ["uuid", "npm:14.0.3"]\
         ],\
         "linkType": "HARD"\
       }]\
