@@ -1,6 +1,6 @@
 const router = require('express').Router({ mergeParams: true });
 const { body, validationResult } = require('express-validator');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID } = require('crypto');
 const fs = require('fs');
 var path = require('path');
 const jwt = require('jsonwebtoken');
@@ -33,7 +33,7 @@ module.exports = (database) => {
             return res.status(400).json({ errors: errors.array() });
         }
 
-        const pluginuuid = uuidv4();
+        const pluginuuid = randomUUID();
         let useruuid
         try {
             useruuid = jwt.verify(req.body.bearer, privateKey)
