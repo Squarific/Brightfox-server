@@ -1,7 +1,7 @@
 const router = require('express').Router({ mergeParams: true });
 const { validationResult } = require('express-validator');
 
-const SELECT_QUERY = "SELECT CAST(BIN_TO_UUID(uuid) AS CHAR) as uuid, CAST(BIN_TO_UUID(useruuid) AS CHAR) as useruuid, name, description, creation, updatedatetime from  `plugins` WHERE verified = true";
+const SELECT_QUERY = "SELECT CAST(BIN_TO_UUID(uuid) AS CHAR) as uuid, CAST(BIN_TO_UUID(useruuid) AS CHAR) as useruuid, name, description, kind, category, tags, dependencies, creation, updatedatetime from  `plugins` WHERE verified = true ORDER BY name ASC";
 const GENERIC_DB_ERROR = {
     errors: [{
         msg: "Internal database error"

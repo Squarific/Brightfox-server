@@ -29,13 +29,21 @@ brightfoxServer({
 
 ### /plugins/new
 
+Creates a plugin row. Alongside `name`, `description` and `bearer`, clients may
+send the store metadata fields `kind` (`mod` or `modpack`), `category`, `tags`
+(comma-separated string or array) and `dependencies` (array of `{uuid, version?}`
+entries, or a JSON/comma string). For a mod, dependencies are required mods; for
+a modpack they are the included mods.
+
 ### /plugins/retrieve
 
 ### /plugins/update
 
 `PUT /plugins/update/:uuid` updates an owned plugin's `name` and `description`.
 Authenticate with the JWT in the `bearer` body field. The route `:uuid` and JWT
-identify the plugin; no `uuid` or `useruuid` body fields are required.
+identify the plugin; no `uuid` or `useruuid` body fields are required. Optional
+`kind`, `category`, `tags` and `dependencies` fields update the store metadata
+when supplied.
 
 ### /versions/list
 

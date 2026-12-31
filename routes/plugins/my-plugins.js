@@ -10,7 +10,7 @@ const privateKeyPath = path.join(__dirname, '..', '..', 'jwtsignkey.key');
 // Keep treating the configured key material as an HMAC secret.
 const privateKey = crypto.createSecretKey(fs.readFileSync(privateKeyPath));
 
-const SELECT_QUERY = "SELECT BIN_TO_UUID(uuid) as uuid, BIN_TO_UUID(useruuid) as useruuid, name, description, creation, updatedatetime from  `plugins` WHERE useruuid = UUID_TO_BIN(?)";
+const SELECT_QUERY = "SELECT CAST(BIN_TO_UUID(uuid) AS CHAR) as uuid, CAST(BIN_TO_UUID(useruuid) AS CHAR) as useruuid, name, description, kind, category, tags, dependencies, verified, creation, updatedatetime from  `plugins` WHERE useruuid = UUID_TO_BIN(?) ORDER BY updatedatetime DESC";
 
 const GENERIC_DB_ERROR = {
     errors: [{
@@ -59,6 +59,11 @@ module.exports = (database) => {
                     useruuid: pl.useruuid.toString(),
                     name: pl.name,
                     description: pl.description,
+                    kind: pl.kind,
+                    category: pl.category,
+                    tags: pl.tags,
+                    dependencies: pl.dependencies,
+                    verified: !!pl.verified,
                     creation: pl.creation,
                     updatedatetime: pl.updatedatetime
                 }})
