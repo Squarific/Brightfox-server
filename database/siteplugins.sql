@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS `plugins` (
 
     name VARCHAR(255) NOT NULL,
     description TEXT NOT NULL,
+    image VARCHAR(255) NULL,
 
     verified BOOLEAN DEFAULT FALSE NOT NULL,
 
@@ -70,4 +71,13 @@ CREATE TABLE IF NOT EXISTS `versions` (
     INDEX(major, minor, patch),
     INDEX(verified),
     INDEX(creation)
+);
+
+CREATE TABLE IF NOT EXISTS `plugin_upvotes` (
+    pluginuuid binary(16) NOT NULL,
+    useruuid binary(16) NOT NULL,
+    created datetime DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    PRIMARY KEY(pluginuuid, useruuid),
+    INDEX(useruuid),
+    INDEX(created)
 );

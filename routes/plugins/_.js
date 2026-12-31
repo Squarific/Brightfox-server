@@ -6,6 +6,7 @@ module.exports = (database) => {
     router.use('/my-plugins', require('./my-plugins')(database));
     router.use('/retrieve', require('./retrieve')(database));
     router.use('/update', require('./update')(database));
+    router.use('/upvote', require('./upvote')(database));
 
     return router;
 };

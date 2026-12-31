@@ -4,13 +4,14 @@ const fs = require('fs');
 var path = require('path');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
+const pluginImages = require('../pluginImages');
 
 const privateKeyPath = path.join(__dirname, '..', '..', 'jwtsignkey.key');
 // jsonwebtoken 9 parses PEM-looking buffers as asymmetric keys even for HS256.
 // Keep treating the configured key material as an HMAC secret.
 const privateKey = crypto.createSecretKey(fs.readFileSync(privateKeyPath));
 
-const SELECT_OWNED_PLUGIN_QUERY = "SELECT uuid FROM `plugins` WHERE uuid = UUID_TO_BIN(?) AND useruuid = UUID_TO_BIN(?) LIMIT 1";
+const SELECT_OWNED_PLUGIN_QUERY = "SELECT uuid, image FROM `plugins` WHERE uuid = UUID_TO_BIN(?) AND useruuid = UUID_TO_BIN(?) LIMIT 1";
 
 function normalizeKind(value) {
     return value === "modpack" ? "modpack" : "mod";
@@ -103,6 +104,18 @@ module.exports = (database) => {
             return res.status(401).json(JWT_ERROR);
         }
 
+        let parsedImage = null;
+        if (req.body.image !== undefined) {
+            parsedImage = pluginImages.normalizeImageValue(req.body.image);
+            if (parsedImage.error) {
+                return res.status(400).json({
+                    errors: [{
+                        msg: parsedImage.error
+                    }]
+                });
+            }
+        }
+
         database.query(SELECT_OWNED_PLUGIN_QUERY, [req.params.uuid, useruuid.uuid], (err, owned) => {
             if (err) {
                 console.log("Find plugin database error", err, req.params.uuid, useruuid.uuid);
@@ -112,37 +125,66 @@ module.exports = (database) => {
                 return res.status(400).json(PLUGIN_NOT_FOUND_ERROR);
             }
 
-            const updates = ["name = ?", "description = ?"];
-            const values = [req.body.name, req.body.description];
-            if (req.body.kind !== undefined) {
-                updates.push("kind = ?");
-                values.push(normalizeKind(req.body.kind));
-            }
-            if (req.body.category !== undefined) {
-                updates.push("category = ?");
-                values.push(normalizeCategory(req.body.category));
-            }
-            if (req.body.tags !== undefined) {
-                updates.push("tags = ?");
-                values.push(normalizeTags(req.body.tags));
-            }
-            if (req.body.dependencies !== undefined) {
-                updates.push("dependencies = ?");
-                values.push(normalizeDependencies(req.body.dependencies) || "[]");
-            }
-            const updateQuery = "UPDATE `plugins` SET " + updates.join(", ") + " WHERE uuid = UUID_TO_BIN(?) AND useruuid = UUID_TO_BIN(?)";
-            values.push(req.params.uuid, useruuid.uuid);
+            const oldImage = owned[0].image || null;
 
-            database.query(updateQuery, values, (err, result) => {
-                if (err) {
-                    console.log("Update plugin database error", err, req.body.name, req.body.description, req.params.uuid, useruuid.uuid);
-                    return res.status(504).json(GENERIC_DB_ERROR);
+            function performUpdate(newImage, includeImageColumn) {
+                const updates = ["name = ?", "description = ?"];
+                const values = [req.body.name, req.body.description];
+                if (req.body.kind !== undefined) {
+                    updates.push("kind = ?");
+                    values.push(normalizeKind(req.body.kind));
                 }
+                if (req.body.category !== undefined) {
+                    updates.push("category = ?");
+                    values.push(normalizeCategory(req.body.category));
+                }
+                if (req.body.tags !== undefined) {
+                    updates.push("tags = ?");
+                    values.push(normalizeTags(req.body.tags));
+                }
+                if (req.body.dependencies !== undefined) {
+                    updates.push("dependencies = ?");
+                    values.push(normalizeDependencies(req.body.dependencies) || "[]");
+                }
+                if (includeImageColumn) {
+                    updates.push("image = ?");
+                    values.push(newImage);
+                }
+                const updateQuery = "UPDATE `plugins` SET " + updates.join(", ") + " WHERE uuid = UUID_TO_BIN(?) AND useruuid = UUID_TO_BIN(?)";
+                values.push(req.params.uuid, useruuid.uuid);
 
-                return res.status(200).json({
-                    msg: "success",
+                database.query(updateQuery, values, (err, result) => {
+                    if (err) {
+                        if (includeImageColumn && newImage && newImage !== oldImage) {
+                            pluginImages.deleteImage(newImage);
+                        }
+                        console.log("Update plugin database error", err, req.body.name, req.body.description, req.params.uuid, useruuid.uuid);
+                        return res.status(504).json(GENERIC_DB_ERROR);
+                    }
+
+                    if (includeImageColumn && oldImage && oldImage !== newImage) {
+                        pluginImages.deleteImage(oldImage);
+                    }
+                    return res.status(200).json({
+                        msg: "success",
+                        image: pluginImages.publicImageUrl(includeImageColumn ? newImage : oldImage)
+                    });
                 });
-            });
+            }
+
+            if (parsedImage && !parsedImage.remove) {
+                pluginImages.saveImage(req.params.uuid, parsedImage, (err, filename) => {
+                    if (err) {
+                        console.log("Update plugin image save error", err, req.params.uuid);
+                        return res.status(504).json(GENERIC_DB_ERROR);
+                    }
+                    performUpdate(filename, true);
+                });
+            } else if (parsedImage && parsedImage.remove) {
+                performUpdate(null, true);
+            } else {
+                performUpdate(oldImage, false);
+            }
         });
     });
 

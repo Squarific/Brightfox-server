@@ -5,13 +5,14 @@ const fs = require('fs');
 var path = require('path');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
+const pluginImages = require('../pluginImages');
 
 const privateKeyPath = path.join(__dirname, '..', '..', 'jwtsignkey.key');
 // jsonwebtoken 9 parses PEM-looking buffers as asymmetric keys even for HS256.
 // Keep treating the configured key material as an HMAC secret.
 const privateKey = crypto.createSecretKey(fs.readFileSync(privateKeyPath));
 
-const INSERT_QUERY_PLUGIN = "INSERT INTO `plugins` (uuid, useruuid, name, description, kind, category, tags, dependencies) VALUES (UUID_TO_BIN(?), UUID_TO_BIN(?), ?, ?, ?, ?, ?, ?)";
+const INSERT_QUERY_PLUGIN = "INSERT INTO `plugins` (uuid, useruuid, name, description, kind, category, tags, dependencies, image) VALUES (UUID_TO_BIN(?), UUID_TO_BIN(?), ?, ?, ?, ?, ?, ?, ?)";
 
 function normalizeKind(value) {
     return value === "modpack" ? "modpack" : "mod";
@@ -94,23 +95,54 @@ module.exports = (database) => {
             return res.status(401).json(JWT_ERROR);
         }
 
-        database.query(INSERT_QUERY_PLUGIN, [
-            pluginuuid,
-            useruuid.uuid,
-            req.body.name,
-            req.body.description,
-            normalizeKind(req.body.kind),
-            normalizeCategory(req.body.category),
-            normalizeTags(req.body.tags),
-            normalizeDependencies(req.body.dependencies)
-        ], (err, result) => {
-            if (err) {
-                console.log("New plugin database error", err, pluginuuid, useruuid, req.body.name, req.body.description);
-                return res.status(504).json(GENERIC_DB_ERROR);
+        let parsedImage = null;
+        if (req.body.image !== undefined) {
+            parsedImage = pluginImages.normalizeImageValue(req.body.image);
+            if (parsedImage.error) {
+                return res.status(400).json({
+                    errors: [{
+                        msg: parsedImage.error
+                    }]
+                });
             }
+        }
 
-            res.status(200).json({ uuid: pluginuuid });
-        });
+        function insertPlugin(imageFilename) {
+            database.query(INSERT_QUERY_PLUGIN, [
+                pluginuuid,
+                useruuid.uuid,
+                req.body.name,
+                req.body.description,
+                normalizeKind(req.body.kind),
+                normalizeCategory(req.body.category),
+                normalizeTags(req.body.tags),
+                normalizeDependencies(req.body.dependencies),
+                imageFilename
+            ], (err, result) => {
+                if (err) {
+                    if (imageFilename) pluginImages.deleteImage(imageFilename);
+                    console.log("New plugin database error", err, pluginuuid, useruuid, req.body.name, req.body.description);
+                    return res.status(504).json(GENERIC_DB_ERROR);
+                }
+
+                res.status(200).json({
+                    uuid: pluginuuid,
+                    image: pluginImages.publicImageUrl(imageFilename)
+                });
+            });
+        }
+
+        if (parsedImage && !parsedImage.remove) {
+            pluginImages.saveImage(pluginuuid, parsedImage, (err, filename) => {
+                if (err) {
+                    console.log("New plugin image save error", err, pluginuuid);
+                    return res.status(504).json(GENERIC_DB_ERROR);
+                }
+                insertPlugin(filename);
+            });
+        } else {
+            insertPlugin(null);
+        }
     });
 
     return router;

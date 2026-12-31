@@ -37,6 +37,21 @@ a modpack they are the included mods.
 
 ### /plugins/retrieve
 
+### /plugins/upvote
+
+`POST /plugins/upvote/:uuid` toggles the authenticated account's upvote on a
+verified plugin. Send the JWT in the JSON `bearer` field. The response is
+`{ upvoted, upvotes }`; owners cannot upvote their own mods. Plugin list,
+retrieve and my-plugins responses include `upvotes` and `upvoted`.
+
+### Plugin images
+
+`POST /plugins/new` and `PUT /plugins/update/:uuid` accept an optional `image`
+data URL (PNG, JPEG or GIF, max 4 MB, 4096×4096). Images are stored under
+`routes/plugin-images/` and served at `/plugin-images/<filename>`; list,
+retrieve and my-plugins responses include the resulting `image` URL. Omitting
+`image` keeps the current image; passing `null` or an empty string removes it.
+
 ### /plugins/update
 
 `PUT /plugins/update/:uuid` updates an owned plugin's `name` and `description`.
