@@ -14,6 +14,7 @@ const LIMITS = {
     maxSourceBytesPerVersion: 2 * 1024 * 1024,
     pluginCreate: { max: 10, windowMs: 60 * 60 * 1000 },
     pluginUpdate: { max: 120, windowMs: 60 * 60 * 1000 },
+    pluginUpvote: { max: 120, windowMs: 60 * 60 * 1000 },
     imageUpdate: { max: 30, windowMs: 60 * 60 * 1000 },
     versionCreate: { max: 30, windowMs: 60 * 60 * 1000 }
 };

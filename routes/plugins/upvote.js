@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
+const writePolicy = require('../writePolicy');
 
 const privateKeyPath = path.join(__dirname, '..', '..', 'jwtsignkey.key');
 // jsonwebtoken 9 parses PEM-looking buffers as asymmetric keys even for HS256.
@@ -53,6 +54,12 @@ module.exports = (database) => {
 
         if (!useruuid || typeof useruuid.uuid !== 'string') {
             return res.status(401).json(JWT_ERROR);
+        }
+
+        const upvoteRate = writePolicy.consume(useruuid.uuid, "pluginUpvote");
+        if (!upvoteRate.allowed) {
+            res.setHeader("Retry-After", String(Math.max(1, Math.ceil(upvoteRate.retryAfterMs / 1000))));
+            return res.status(429).json({ errors: [{ msg: "Too many plugin upvotes. Please wait before trying again." }] });
         }
 
         database.query(SELECT_PLUGIN_OWNER_QUERY, [req.params.uuid], (err, plugins) => {
