@@ -4,12 +4,46 @@ const crypto = require('crypto');
 
 const IMAGE_DIR = path.join(__dirname, 'plugin-images');
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_IMAGE_DATA_URL_LENGTH = Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 128;
 const MAX_IMAGE_DIMENSION = 4096;
 
+function hasValidPngEnding(buffer) {
+    let offset = 8;
+    let sawIhdr = false;
+    let sawIend = false;
+    while (offset + 12 <= buffer.length) {
+        const length = buffer.readUInt32BE(offset);
+        if (length > buffer.length - offset - 12) return false;
+        const type = buffer.toString('ascii', offset + 4, offset + 8);
+        if (!sawIhdr) {
+            if (type !== 'IHDR' || length !== 13) return false;
+            sawIhdr = true;
+        }
+        offset += 12 + length;
+        if (type === 'IEND') {
+            if (length !== 0) return false;
+            sawIend = true;
+            break;
+        }
+    }
+    return sawIhdr && sawIend && offset === buffer.length;
+}
+
+function hasValidImageEnding(buffer, extension) {
+    if (extension === 'png') return hasValidPngEnding(buffer);
+    if (extension === 'jpg') {
+        return buffer.length >= 4 && buffer[0] === 0xFF && buffer[1] === 0xD8 &&
+            buffer[buffer.length - 2] === 0xFF && buffer[buffer.length - 1] === 0xD9;
+    }
+    if (extension === 'gif') return buffer.length >= 13 && buffer[buffer.length - 1] === 0x3B;
+    return false;
+}
+
 function parsePng(buffer) {
-    if (buffer.length < 24) return null;
+    if (buffer.length < 33) return null;
     if (buffer[0] !== 0x89 || buffer[1] !== 0x50 || buffer[2] !== 0x4E || buffer[3] !== 0x47 ||
         buffer[4] !== 0x0D || buffer[5] !== 0x0A || buffer[6] !== 0x1A || buffer[7] !== 0x0A) return null;
+    if (!hasValidPngEnding(buffer)) return null;
     return {
         extension: 'png',
         mediaType: 'image/png',
@@ -22,6 +56,7 @@ function parseGif(buffer) {
     if (buffer.length < 13) return null;
     const signature = buffer.toString('ascii', 0, 6);
     if (signature !== 'GIF87a' && signature !== 'GIF89a') return null;
+    if (!hasValidImageEnding(buffer, 'gif')) return null;
     return {
         extension: 'gif',
         mediaType: 'image/gif',
@@ -32,6 +67,7 @@ function parseGif(buffer) {
 
 function parseJpeg(buffer) {
     if (buffer.length < 4 || buffer[0] !== 0xFF || buffer[1] !== 0xD8) return null;
+    if (!hasValidImageEnding(buffer, 'jpg')) return null;
     let offset = 2;
     while (offset + 4 <= buffer.length) {
         while (offset < buffer.length && buffer[offset] === 0xFF) offset++;
@@ -67,7 +103,7 @@ function sniffImage(buffer) {
 function normalizeImageValue(value) {
     if (value === null || value === '') return { remove: true };
     if (typeof value !== 'string') return { error: 'Invalid image data.' };
-    if (value.length > MAX_IMAGE_BYTES * 2) return { error: 'Image is too large (max 4 MB).' };
+    if (value.length > MAX_IMAGE_DATA_URL_LENGTH) return { error: 'Image is too large (max 4 MB).' };
 
     const match = /^data:image\/(png|jpeg|jpg|gif);base64,([A-Za-z0-9+/=\s]+)$/i.exec(value);
     if (!match) return { error: 'Only PNG, JPEG or GIF images are supported.' };

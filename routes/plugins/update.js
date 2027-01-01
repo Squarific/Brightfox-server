@@ -5,6 +5,7 @@ var path = require('path');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const pluginImages = require('../pluginImages');
+const writePolicy = require('../writePolicy');
 
 const privateKeyPath = path.join(__dirname, '..', '..', 'jwtsignkey.key');
 // jsonwebtoken 9 parses PEM-looking buffers as asymmetric keys even for HS256.
@@ -116,6 +117,19 @@ module.exports = (database) => {
             }
         }
 
+        const updateRate = writePolicy.consume(useruuid.uuid, "pluginUpdate");
+        if (!updateRate.allowed) {
+            res.setHeader("Retry-After", String(Math.max(1, Math.ceil(updateRate.retryAfterMs / 1000))));
+            return res.status(429).json({ errors: [{ msg: "Too many plugin updates. Please wait before trying again." }] });
+        }
+        if (parsedImage) {
+            const imageRate = writePolicy.consume(useruuid.uuid, "imageUpdate");
+            if (!imageRate.allowed) {
+                res.setHeader("Retry-After", String(Math.max(1, Math.ceil(imageRate.retryAfterMs / 1000))));
+                return res.status(429).json({ errors: [{ msg: "Too many plugin image updates. Please wait before trying again." }] });
+            }
+        }
+
         database.query(SELECT_OWNED_PLUGIN_QUERY, [req.params.uuid, useruuid.uuid], (err, owned) => {
             if (err) {
                 console.log("Find plugin database error", err, req.params.uuid, useruuid.uuid);
@@ -173,12 +187,21 @@ module.exports = (database) => {
             }
 
             if (parsedImage && !parsedImage.remove) {
-                pluginImages.saveImage(req.params.uuid, parsedImage, (err, filename) => {
-                    if (err) {
-                        console.log("Update plugin image save error", err, req.params.uuid);
+                writePolicy.checkImageQuota(database, useruuid.uuid, parsedImage.buffer.length, (quotaErr) => {
+                    if (quotaErr) {
+                        if (quotaErr.isQuota) {
+                            return res.status(413).json({ errors: [{ msg: quotaErr.message }] });
+                        }
+                        console.log("Update plugin image quota check error", quotaErr, useruuid.uuid);
                         return res.status(504).json(GENERIC_DB_ERROR);
                     }
-                    performUpdate(filename, true);
+                    pluginImages.saveImage(req.params.uuid, parsedImage, (err, filename) => {
+                        if (err) {
+                            console.log("Update plugin image save error", err, req.params.uuid);
+                            return res.status(504).json(GENERIC_DB_ERROR);
+                        }
+                        performUpdate(filename, true);
+                    });
                 });
             } else if (parsedImage && parsedImage.remove) {
                 performUpdate(null, true);

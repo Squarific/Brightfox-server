@@ -6,6 +6,7 @@ var path = require('path');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const pluginImages = require('../pluginImages');
+const writePolicy = require('../writePolicy');
 
 const privateKeyPath = path.join(__dirname, '..', '..', 'jwtsignkey.key');
 // jsonwebtoken 9 parses PEM-looking buffers as asymmetric keys even for HS256.
@@ -94,6 +95,15 @@ module.exports = (database) => {
         } catch (error) {
             return res.status(401).json(JWT_ERROR);
         }
+        if (!useruuid || typeof useruuid.uuid !== 'string') {
+            return res.status(401).json(JWT_ERROR);
+        }
+
+        const rate = writePolicy.consume(useruuid.uuid, "pluginCreate");
+        if (!rate.allowed) {
+            res.setHeader("Retry-After", String(Math.max(1, Math.ceil(rate.retryAfterMs / 1000))));
+            return res.status(429).json({ errors: [{ msg: "Too many plugin submissions. Please wait before trying again." }] });
+        }
 
         let parsedImage = null;
         if (req.body.image !== undefined) {
@@ -105,6 +115,14 @@ module.exports = (database) => {
                     }]
                 });
             }
+        }
+
+        function respondQuotaError(err) {
+            if (err && err.isQuota) {
+                return res.status(413).json({ errors: [{ msg: err.message }] });
+            }
+            console.log("New plugin quota check error", err, useruuid.uuid);
+            return res.status(504).json(GENERIC_DB_ERROR);
         }
 
         function insertPlugin(imageFilename) {
@@ -121,7 +139,7 @@ module.exports = (database) => {
             ], (err, result) => {
                 if (err) {
                     if (imageFilename) pluginImages.deleteImage(imageFilename);
-                    console.log("New plugin database error", err, pluginuuid, useruuid, req.body.name, req.body.description);
+                    console.log("New plugin database error", err, pluginuuid, useruuid.uuid, req.body.name);
                     return res.status(504).json(GENERIC_DB_ERROR);
                 }
 
@@ -132,17 +150,24 @@ module.exports = (database) => {
             });
         }
 
-        if (parsedImage && !parsedImage.remove) {
-            pluginImages.saveImage(pluginuuid, parsedImage, (err, filename) => {
-                if (err) {
-                    console.log("New plugin image save error", err, pluginuuid);
-                    return res.status(504).json(GENERIC_DB_ERROR);
-                }
-                insertPlugin(filename);
-            });
-        } else {
-            insertPlugin(null);
-        }
+        const newImageBytes = parsedImage && !parsedImage.remove ? parsedImage.buffer.length : 0;
+        writePolicy.checkPluginCreateQuota(database, useruuid.uuid, newImageBytes, (quotaErr) => {
+            if (quotaErr) {
+                respondQuotaError(quotaErr);
+                return;
+            }
+            if (parsedImage && !parsedImage.remove) {
+                pluginImages.saveImage(pluginuuid, parsedImage, (err, filename) => {
+                    if (err) {
+                        console.log("New plugin image save error", err, pluginuuid);
+                        return res.status(504).json(GENERIC_DB_ERROR);
+                    }
+                    insertPlugin(filename);
+                });
+            } else {
+                insertPlugin(null);
+            }
+        });
     });
 
     return router;

@@ -4,6 +4,7 @@ const fs = require('fs');
 var path = require('path');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
+const writePolicy = require('../writePolicy');
 
 const privateKeyPath = path.join(__dirname, '..', '..', 'jwtsignkey.key');
 // jsonwebtoken 9 parses PEM-looking buffers as asymmetric keys even for HS256.
@@ -49,7 +50,7 @@ module.exports = (database) => {
     router.post('/:pluginuuid', [
         param('pluginuuid').isLength({ min: 36, max: 36 }),
         body('releasenotes').isString(),
-        body('source').isString(),
+        body('source').isString().isLength({ max: writePolicy.LIMITS.maxSourceBytesPerVersion }),
         body('bearer').isString(),
         body('changetype').isIn(['major', 'minor', 'patch'])
     ], async (req, res) => {
@@ -63,6 +64,15 @@ module.exports = (database) => {
             useruuid = jwt.verify(req.body.bearer, privateKey)
         } catch (error) {
             return res.status(401).json(JWT_ERROR);
+        }
+        if (!useruuid || typeof useruuid.uuid !== 'string') {
+            return res.status(401).json(JWT_ERROR);
+        }
+
+        const versionRate = writePolicy.consume(useruuid.uuid, "versionCreate");
+        if (!versionRate.allowed) {
+            res.setHeader("Retry-After", String(Math.max(1, Math.ceil(versionRate.retryAfterMs / 1000))));
+            return res.status(429).json({ errors: [{ msg: "Too many version submissions. Please wait before trying again." }] });
         }
 
         database.query(SELECT_PLUGINUUID + SELECT_QUERY_LATEST_VERSION, [req.params.pluginuuid, req.params.pluginuuid], (err, result) => {
@@ -87,7 +97,22 @@ module.exports = (database) => {
                 });
             }
 
-            addNewVerwion(newVersion)
+            writePolicy.checkVersionCreateQuota(
+                database,
+                useruuid.uuid,
+                req.params.pluginuuid,
+                Buffer.byteLength(req.body.source || ""),
+                (quotaErr) => {
+                    if (quotaErr) {
+                        if (quotaErr.isQuota) {
+                            return res.status(413).json({ errors: [{ msg: quotaErr.message }] });
+                        }
+                        console.log("Version quota check database error", quotaErr, useruuid.uuid, req.params.pluginuuid);
+                        return res.status(504).json(GENERIC_DB_ERROR);
+                    }
+                    addNewVerwion(newVersion);
+                }
+            );
         })
 
         function addNewVerwion(newVersion) {
