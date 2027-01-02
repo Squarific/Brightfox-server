@@ -5,6 +5,12 @@ const path = require("path");
 const pluginImages = require("./pluginImages.js");
 
 const PLUGIN_SOURCES_DIR = path.join(__dirname, "versions", "pluginsources");
+const CANONICAL_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function normalizePluginUuid(value) {
+    if (typeof value !== "string" || !CANONICAL_UUID_PATTERN.test(value)) return null;
+    return value.toLowerCase();
+}
 
 const LIMITS = {
     maxPluginsPerUser: 50,
@@ -71,31 +77,39 @@ function resetLimits() {
 }
 
 function checkImageQuota(database, userUuid, newImageBytes, callback) {
-    database.query(SELECT_USER_PLUGIN_IMAGES, [userUuid], function (err, rows) {
+    database.query(SELECT_USER_PLUGIN_UUIDS, [userUuid], function (err, rows) {
         if (err) return callback(err);
-        const images = (rows || []).map(function (row) { return row && row.image; }).filter(Boolean);
-        let remaining = images.length;
-        let total = 0;
-        let finished = false;
-        function finish() {
-            if (finished) return;
-            finished = true;
-            total += Math.max(0, Number(newImageBytes) || 0);
-            if (total > LIMITS.maxImageBytesPerUser) {
-                callback(quotaError("Account image storage quota exceeded."));
+        const prefixes = (rows || []).map(function (row) {
+            return String(row && row.uuid || "").toLowerCase() + "-";
+        }).filter(function (prefix) { return prefix.length > 1; });
+        fs.readdir(pluginImages.IMAGE_DIR, function (readErr, files) {
+            if (readErr && readErr.code !== "ENOENT") return callback(readErr);
+            const relevant = (files || []).filter(function (file) {
+                const lower = String(file).toLowerCase();
+                return prefixes.some(function (prefix) { return lower.indexOf(prefix) === 0; });
+            });
+            let remaining = relevant.length;
+            let total = Math.max(0, Number(newImageBytes) || 0);
+            let finished = false;
+            function finish() {
+                if (finished) return;
+                finished = true;
+                if (total > LIMITS.maxImageBytesPerUser) {
+                    callback(quotaError("Account image storage quota exceeded."));
+                    return;
+                }
+                callback(null);
+            }
+            if (!remaining) {
+                finish();
                 return;
             }
-            callback(null);
-        }
-        if (!remaining) {
-            finish();
-            return;
-        }
-        images.forEach(function (filename) {
-            fs.stat(path.join(pluginImages.IMAGE_DIR, path.basename(String(filename))), function (statErr, stats) {
-                if (!statErr && stats && stats.isFile()) total += stats.size;
-                remaining--;
-                if (remaining === 0) finish();
+            relevant.forEach(function (file) {
+                fs.stat(path.join(pluginImages.IMAGE_DIR, path.basename(String(file))), function (statErr, stats) {
+                    if (!statErr && stats && stats.isFile()) total += stats.size;
+                    remaining--;
+                    if (remaining === 0) finish();
+                });
             });
         });
     });
@@ -167,6 +181,8 @@ function checkVersionCreateQuota(database, userUuid, pluginUuid, newSourceBytes,
 module.exports = {
     LIMITS: LIMITS,
     PLUGIN_SOURCES_DIR: PLUGIN_SOURCES_DIR,
+    CANONICAL_UUID_PATTERN: CANONICAL_UUID_PATTERN,
+    normalizePluginUuid: normalizePluginUuid,
     consume: consume,
     resetLimits: resetLimits,
     checkImageQuota: checkImageQuota,

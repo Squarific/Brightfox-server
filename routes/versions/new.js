@@ -48,7 +48,7 @@ const PLUGIN_NOT_FOUND_ERROR = {
 
 module.exports = (database) => {
     router.post('/:pluginuuid', [
-        param('pluginuuid').isLength({ min: 36, max: 36 }),
+        param('pluginuuid').isLength({ min: 36, max: 36 }).matches(writePolicy.CANONICAL_UUID_PATTERN),
         body('releasenotes').isString(),
         body('source').isString().isLength({ max: writePolicy.LIMITS.maxSourceBytesPerVersion }),
         body('bearer').isString(),
@@ -68,6 +68,10 @@ module.exports = (database) => {
         if (!useruuid || typeof useruuid.uuid !== 'string') {
             return res.status(401).json(JWT_ERROR);
         }
+        const pluginUuid = writePolicy.normalizePluginUuid(req.params.pluginuuid);
+        if (!pluginUuid) {
+            return res.status(400).json({ errors: [{ msg: "Invalid plugin UUID" }] });
+        }
 
         const versionRate = writePolicy.consume(useruuid.uuid, "versionCreate");
         if (!versionRate.allowed) {
@@ -75,9 +79,9 @@ module.exports = (database) => {
             return res.status(429).json({ errors: [{ msg: "Too many version submissions. Please wait before trying again." }] });
         }
 
-        database.query(SELECT_PLUGINUUID + SELECT_QUERY_LATEST_VERSION, [req.params.pluginuuid, req.params.pluginuuid], (err, result) => {
+        database.query(SELECT_PLUGINUUID + SELECT_QUERY_LATEST_VERSION, [pluginUuid, pluginUuid], (err, result) => {
             if (err) {
-                console.log("Find pluginversion database error", err, req.params.pluginuuid);
+                console.log("Find pluginversion database error", err, pluginUuid);
                 return res.status(504).json(GENERIC_DB_ERROR);
             }
 
@@ -100,14 +104,14 @@ module.exports = (database) => {
             writePolicy.checkVersionCreateQuota(
                 database,
                 useruuid.uuid,
-                req.params.pluginuuid,
+                pluginUuid,
                 Buffer.byteLength(req.body.source || ""),
                 (quotaErr) => {
                     if (quotaErr) {
                         if (quotaErr.isQuota) {
                             return res.status(413).json({ errors: [{ msg: quotaErr.message }] });
                         }
-                        console.log("Version quota check database error", quotaErr, useruuid.uuid, req.params.pluginuuid);
+                        console.log("Version quota check database error", quotaErr, useruuid.uuid, pluginUuid);
                         return res.status(504).json(GENERIC_DB_ERROR);
                     }
                     addNewVerwion(newVersion);
@@ -116,18 +120,18 @@ module.exports = (database) => {
         })
 
         function addNewVerwion(newVersion) {
-            database.query(INSERT_QUERY, [req.params.pluginuuid, newVersion.major, newVersion.minor, newVersion.patch, req.body.releasenotes], (err, result) => {
+            database.query(INSERT_QUERY, [pluginUuid, newVersion.major, newVersion.minor, newVersion.patch, req.body.releasenotes], (err, result) => {
                 if (err) {
-                    console.log("New plugin database error", err, req.params.pluginuuid);
+                    console.log("New plugin database error", err, pluginUuid);
                     return res.status(504).json(GENERIC_DB_ERROR);
                 }
 
-                fs.writeFile(path.join(__dirname, 'pluginsources', req.params.pluginuuid + 'v' + newVersion.major + '.' + newVersion.minor + '.' + newVersion.patch + '.js'), req.body.source, err => {
+                fs.writeFile(path.join(__dirname, 'pluginsources', pluginUuid + 'v' + newVersion.major + '.' + newVersion.minor + '.' + newVersion.patch + '.js'), req.body.source, err => {
                     if (err) {
-                        console.log("New plugin file error", err, req.params.pluginuuid);
-                        database.query(DELETE_VERSION_QUERY, [req.params.pluginuuid, newVersion.major, newVersion.minor, newVersion.patch], function (deleteErr) {
+                        console.log("New plugin file error", err, pluginUuid);
+                        database.query(DELETE_VERSION_QUERY, [pluginUuid, newVersion.major, newVersion.minor, newVersion.patch], function (deleteErr) {
                             if (deleteErr) {
-                                console.log("New plugin rollback error", deleteErr, req.params.pluginuuid);
+                                console.log("New plugin rollback error", deleteErr, pluginUuid);
                             }
                             return res.status(504).json(GENERIC_FILE_ERROR);
                         });

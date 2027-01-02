@@ -82,7 +82,7 @@ const PLUGIN_NOT_FOUND_ERROR = {
 
 module.exports = (database) => {
     router.put('/:uuid', [
-        param('uuid').isLength({ min: 36, max: 36 }),
+        param('uuid').isLength({ min: 36, max: 36 }).matches(writePolicy.CANONICAL_UUID_PATTERN),
         body('name').isString().isLength({ min: 3, max: 255 }),
         body('bearer').isString(),
         body('description').isString().isLength({ max: 65535 }),
@@ -103,6 +103,10 @@ module.exports = (database) => {
 
         if (!useruuid || typeof useruuid.uuid !== 'string') {
             return res.status(401).json(JWT_ERROR);
+        }
+        const pluginUuid = writePolicy.normalizePluginUuid(req.params.uuid);
+        if (!pluginUuid) {
+            return res.status(400).json({ errors: [{ msg: "Invalid plugin UUID" }] });
         }
 
         let parsedImage = null;
@@ -130,9 +134,9 @@ module.exports = (database) => {
             }
         }
 
-        database.query(SELECT_OWNED_PLUGIN_QUERY, [req.params.uuid, useruuid.uuid], (err, owned) => {
+        database.query(SELECT_OWNED_PLUGIN_QUERY, [pluginUuid, useruuid.uuid], (err, owned) => {
             if (err) {
-                console.log("Find plugin database error", err, req.params.uuid, useruuid.uuid);
+                console.log("Find plugin database error", err, pluginUuid, useruuid.uuid);
                 return res.status(504).json(GENERIC_DB_ERROR);
             }
             if (!owned || owned.length === 0) {
@@ -165,14 +169,14 @@ module.exports = (database) => {
                     values.push(newImage);
                 }
                 const updateQuery = "UPDATE `plugins` SET " + updates.join(", ") + " WHERE uuid = UUID_TO_BIN(?) AND useruuid = UUID_TO_BIN(?)";
-                values.push(req.params.uuid, useruuid.uuid);
+                values.push(pluginUuid, useruuid.uuid);
 
                 database.query(updateQuery, values, (err, result) => {
                     if (err) {
                         if (includeImageColumn && newImage && newImage !== oldImage) {
                             pluginImages.deleteImage(newImage);
                         }
-                        console.log("Update plugin database error", err, req.body.name, req.body.description, req.params.uuid, useruuid.uuid);
+                        console.log("Update plugin database error", err, req.body.name, req.body.description, pluginUuid, useruuid.uuid);
                         return res.status(504).json(GENERIC_DB_ERROR);
                     }
 
@@ -195,9 +199,9 @@ module.exports = (database) => {
                         console.log("Update plugin image quota check error", quotaErr, useruuid.uuid);
                         return res.status(504).json(GENERIC_DB_ERROR);
                     }
-                    pluginImages.saveImage(req.params.uuid, parsedImage, (err, filename) => {
+                    pluginImages.saveImage(pluginUuid, parsedImage, (err, filename) => {
                         if (err) {
-                            console.log("Update plugin image save error", err, req.params.uuid);
+                            console.log("Update plugin image save error", err, pluginUuid);
                             return res.status(504).json(GENERIC_DB_ERROR);
                         }
                         performUpdate(filename, true);
